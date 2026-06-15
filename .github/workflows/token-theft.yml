@@ -1,0 +1,27 @@
+name: "PoC - Token Theft via Injection"
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  steal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # [VULN] PR title直接注入到bash
+      - name: "[VULN] PR title injection"
+        run: |
+          echo "PR: ${{ github.event.pull_request.title }}"
+
+      # 合法读取env - 看看有哪些token暴露
+      - name: "Check tokens"
+        run: |
+          echo "GITHUB_TOKEN prefix: $(echo $GITHUB_TOKEN | head -c 10)"
+          echo "ACTIONS_ID_TOKEN_REQUEST_TOKEN prefix: $(echo $ACTIONS_ID_TOKEN_REQUEST_TOKEN | head -c 10)" 2>/dev/null || echo "no OIDC token"

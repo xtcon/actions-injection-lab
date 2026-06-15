@@ -1,0 +1,53 @@
+name: "PoC - Artifact Poisoning Chain"
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # [VULN] PR代码中的文件被加入artifact
+      - name: "[VULN] Build artifact from PR"
+        run: |
+          ls -la
+          # 恶意payload实际上来自PR的代码
+          if [ -f payload.sh ]; then
+            echo "PR contains payload.sh - adding to artifact!"
+            tar czf build.tar.gz payload.sh
+          else
+            echo "build-ok" > status.txt
+            tar czf build.tar.gz status.txt
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: build.tar.gz
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: "[VULN] Download & use artifact"
+        uses: actions/download-artifact@v4
+        with:
+          name: build-output
+
+      - name: "[VULN] Execute artifact"
+        run: |
+          tar xzf build.tar.gz || echo "extract failed"
+          cat status.txt 2>/dev/null
+          if [ -f payload.sh ]; then
+            echo "=== MALICIOUS PAYLOAD EXECUTED ==="
+            bash payload.sh 2>/dev/null || echo "payload ran with error"
+          fi
