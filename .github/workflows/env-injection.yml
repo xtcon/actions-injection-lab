@@ -1,0 +1,40 @@
+# =====================================================
+# 场景2: Environment File Injection
+# 漏洞: PR body/comment中的内容控制 $GITHUB_ENV
+# 触发: 创建PR，body包含env注入payload
+# =====================================================
+name: "Scenario 2 - Environment Injection"
+on:
+  pull_request_target:
+    types: [opened, synchronize, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  env-inject:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: "[VULN] Write PR description to env file"
+        run: |
+          echo "PR_DESC<<EOF" >> $GITHUB_ENV
+          echo "${{ github.event.pull_request.body }}" >> $GITHUB_ENV
+          echo "EOF" >> $GITHUB_ENV
+
+      # 如果PR body包含:
+      #   foo
+      #   ACTIONS_STEP_DEBUG=true
+      #   MY_FLAG=injected
+      #   EOF
+      # 则MY_FLAG会被注入到环境中
+      # ============
+
+      - name: Show env
+        run: |
+          echo "PR_DESC: ${{ env.PR_DESC }}"
+          echo "MY_FLAG: ${{ env.MY_FLAG }}"

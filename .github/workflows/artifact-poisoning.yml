@@ -1,0 +1,54 @@
+# =====================================================
+# 场景3: Artifact Poisoning
+# 漏洞: workflow_run自动信任上层workflow的artifact
+# 触发: 上层workflow写入恶意artifact后被下游加载
+# =====================================================
+name: "Scenario 3 - Artifact Poisoning"
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  actions: write
+  issues: write
+
+jobs:
+  # 模拟"build"步骤 - 本应只生成合法artifacts
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: "[VULN] Write potentially malicious artifact"
+        run: |
+          # 正常构建输出放在这里
+          echo "build-ok" > build-status.txt
+          tar czf build.tar.gz build-status.txt
+
+          # 但实际上PR代码可能包含恶意脚本
+          # 且被workflow_run自动信任
+          ls -la
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: ./*.tar.gz
+
+  # 模拟"deploy"步骤 - 自动使用上游artifact
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: "[VULN] Download artifact (trusted)"
+        uses: actions/download-artifact@v4
+        with:
+          name: build-output
+
+      - name: "[VULN] Execute artifact content"
+        run: |
+          tar xzf *.tar.gz
+          cat build-status.txt 2>/dev/null || echo "no status file"
